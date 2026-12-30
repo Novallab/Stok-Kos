@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StokKos.id - Week 13: CORS &amp; Full-Stack API Integration (Sprint 11)</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        ink: '#091119',
+        panel: '#101d29',
+        card: '#162736',
+        line: '#253d52',
+        brand: { DEFAULT: '#14b8a6', light: '#5eead4', dark: '#0f766e' }
+      }
+    }
+  }
+};
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  body { font-family: 'Plus Jakarta Sans', sans-serif; }
+  .font-mono, pre, code { font-family: 'JetBrains Mono', monospace; }
+  .break-any { word-break: break-all; }
+</style>
+</head>
+<body class="bg-ink text-slate-100 min-h-screen flex flex-col antialiased selection:bg-brand selection:text-ink">
+
+<!-- HEADER -->
+<header class="bg-panel/95 border-b border-line sticky top-0 z-40 backdrop-blur-md">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-brand/20 border border-brand/40 flex items-center justify-center text-lg">🔗</div>
+      <div>
+        <h1 class="text-base sm:text-lg font-black tracking-tight text-white flex items-center gap-2">
+          StokKos<span class="text-brand-light">.id</span>
+          <span class="text-[10px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-full bg-brand/20 text-brand-light border border-brand/30">
+            Sprint 11 &bull; Week 13
+          </span>
+        </h1>
+        <p class="text-[11px] text-slate-400 hidden sm:block">CORS Policy &bull; Fetch API &bull; JWT &bull; FormData Upload Integration</p>
+      </div>
+    </div>
+
+    <!-- Mode Switcher & Auth Pill -->
+    <div class="flex items-center gap-2 flex-wrap">
+      <select id="run-mode" onchange="onModeChange()" class="px-2.5 py-1.5 rounded-xl bg-card border border-line text-xs font-mono text-brand-light focus:outline-none">
+        <option value="sim">Mode: Simulasi Chrome (Lokal)</option>
+        <option value="live">Mode: Live Laravel (:8000)</option>
+      </select>
+      <span id="header-auth-badge" class="px-2.5 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-mono font-bold">
+        Belum Login
+      </span>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8 flex-grow w-full">
+
+  <!-- HERO & TASK 01: CORS CONFIGURATION -->
+  <section class="bg-panel p-6 rounded-3xl border border-line space-y-5 shadow-2xl">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-line pb-4">
+      <div class="space-y-1.5">
+        <span class="text-[11px] font-mono font-bold text-amber-300 uppercase">Task 01 &bull; Configure CORS &amp; Origin Check</span>
+        <h2 class="text-2xl font-black text-white">Simulasi Cross-Origin Resource Sharing (CORS)</h2>
+        <p class="text-xs text-slate-300 max-w-2xl">
+          Origin terdiri dari <strong>Protocol + Host + Port</strong>. Frontend (<code class="text-brand-light">http://localhost:3000</code>) dan Laravel API (<code class="text-amber-300">http://localhost:8000</code>) berbeda port sehingga browser memeriksa header izin CORS server.
+        </p>
+      </div>
+
+      <div id="live-url-box" class="hidden bg-ink p-3 rounded-2xl border border-line text-xs font-mono space-y-1">
+        <label class="text-[10px] text-slate-400 uppercase block">Target Live Laravel API:</label>
+        <input id="live-api-url" value="http://127.0.0.1:8000/api" class="w-56 px-2.5 py-1.5 rounded-lg bg-panel border border-line text-xs text-brand-light">
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+      <div class="lg:col-span-5 bg-ink/80 p-4 rounded-2xl border border-line space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block font-bold text-slate-400 mb-1">Frontend Origin</label>
+            <select id="front-origin" onchange="evaluateCors()" class="w-full px-2.5 py-2 rounded-xl bg-panel border border-line text-white font-mono text-xs">
+              <option value="http://localhost:3000">http://localhost:3000</option>
+              <option value="http://localhost:8000">http://localhost:8000</option>
+              <option value="https://app.example.com">https://app.example.com</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-400 mb-1">Laravel API Origin</label>
+            <select id="api-origin" onchange="evaluateCors()" class="w-full px-2.5 py-2 rounded-xl bg-panel border border-line text-white font-mono text-xs">
+              <option value="http://localhost:8000">http://localhost:8000</option>
+              <option value="http://localhost:3000">http://localhost:3000</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-bold text-slate-400 mb-1">Konfigurasi <code>config/cors.php</code> Server (Simulasi)</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" id="btn-cors-allow" onclick="setCorsServer(true)" class="py-2 px-3 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-bold cursor-pointer">
+              ✓ Izinkan Origin Frontend
+            </button>
+            <button type="button" id="btn-cors-deny" onclick="setCorsServer(false)" class="py-2 px-3 rounded-xl bg-card border border-line text-slate-300 font-bold cursor-pointer">
+              ✕ Tolak Origin (CORS Error)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="lg:col-span-7 bg-ink/80 p-4 rounded-2xl border border-line flex flex-col justify-between gap-3">
+        <div id="cors-verdict" class="text-xs space-y-1"></div>
+        <pre class="bg-panel p-3 rounded-xl border border-line text-[11px] font-mono text-slate-300 overflow-x-auto">// config/cors.php (Laravel Backend)
+'paths' =&gt; ['api/*', 'storage/*'],
+'allowed_methods' =&gt; ['*'],
+'allowed_origins' =&gt; ['http://localhost:3000', 'http://127.0.0.1:3000'],
+'allowed_headers' =&gt; ['Content-Type', 'Authorization', 'Accept'],</pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- JWT LOGIN + FORM CRUD & FORMDATA UPLOAD -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+    <!-- Login Panel -->
+    <section class="lg:col-span-5 bg-panel p-6 rounded-3xl border border-line space-y-4">
+      <div class="flex items-center justify-between border-b border-line pb-3">
+        <div>
+          <span class="text-[11px] font-mono font-bold text-purple-300 uppercase">JWT Authentication</span>
+          <h3 class="text-lg font-black text-white">Login API <code class="text-xs text-brand-light font-normal">POST /api/login</code></h3>
+        </div>
+        <button onclick="doLogout()" class="text-xs px-3 py-1 rounded-lg bg-card hover:bg-rose-500/20 border border-line text-slate-300 cursor-pointer">Hapus Token</button>
+      </div>
+
+      <form onsubmit="doLogin(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-400 mb-1">Email</label>
+          <input id="auth-email" type="email" value="user@example.com" required class="w-full px-3 py-2 rounded-xl bg-ink border border-line text-sm font-mono text-white">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-400 mb-1">Password</label>
+          <input id="auth-pass" type="password" value="password" required class="w-full px-3 py-2 rounded-xl bg-ink border border-line text-sm font-mono text-white">
+        </div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-brand hover:bg-brand-light text-ink font-extrabold text-xs uppercase tracking-wider cursor-pointer">
+          🔑 Login &amp; Simpan Bearer Token
+        </button>
+      </form>
+
+      <div class="p-3 rounded-xl bg-ink border border-line text-[11px] font-mono space-y-1">
+        <span class="text-slate-400 block">Header yang dikirim ke Protected API:</span>
+        <div id="bearer-preview" class="text-rose-400 break-any">Authorization: (Belum ada token - akan ditolak 401)</div>
+      </div>
+    </section>
+
+    <!-- Task 03: Form CRUD + FormData File Upload -->
+    <section class="lg:col-span-7 bg-panel p-6 rounded-3xl border border-line space-y-4">
+      <div class="flex items-center justify-between border-b border-line pb-3">
+        <div>
+          <span class="text-[11px] font-mono font-bold text-brand-light uppercase">Task 03 &bull; Connect CRUD + FormData ke Frontend</span>
+          <h3 id="crud-heading" class="text-lg font-black text-white">Tambah Barang via <code class="text-xs text-amber-300 font-normal">FormData</code></h3>
+        </div>
+        <button type="button" onclick="resetCrudForm()" class="text-xs px-3 py-1 rounded-lg bg-card border border-line text-slate-300 cursor-pointer">Reset Form</button>
+      </div>
+
+      <form id="crud-form" onsubmit="submitCrud(event)" class="space-y-3" novalidate>
+        <input type="hidden" id="c-id">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-400 mb-1">Nama Barang</label>
+            <input id="c-nama" placeholder="Contoh: Kopi Good Day" class="w-full px-3 py-2 rounded-xl bg-ink border border-line text-sm text-white">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-400 mb-1">Kategori</label>
+            <select id="c-kategori" class="w-full px-3 py-2 rounded-xl bg-ink border border-line text-sm text-white">
+              <option value="Makanan">Makanan</option>
+              <option value="Mandi">Mandi</option>
+              <option value="Kebersihan">Kebersihan</option>
+              <option value="P3K">P3K</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-400 mb-1">Stok</label>
+            <input id="c-stok" type="number" min="0" value="4" class="w-full px-3 py-2 rounded-xl bg-ink border border-line text-sm text-white">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-400 mb-1">Satuan</label>
+            <input id="c-satuan" value="Bungkus" class="w-full px-3 py-2 rounded-xl bg-ink border border-line text-sm text-white">
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-400 mb-1">Foto (FormData)</label>
+            <input id="c-image" type="file" accept="image/*" onchange="stageCrudFile()" class="w-full text-[11px] text-slate-300 bg-ink border border-line rounded-xl p-1.5 file:mr-2 file:py-1 file:px-2 file:rounded-lg file:border-0 file:bg-brand file:text-ink file:font-bold">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-400 mb-1">Deskripsi</label>
+          <textarea id="c-deskripsi" rows="2" placeholder="Catatan kebutuhan atau lokasi simpan di kos..." class="w-full px-3 py-2 rounded-xl bg-ink border border-line text-sm text-white"></textarea>
+        </div>
+
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs uppercase tracking-wider cursor-pointer">
+          Kirim via Fetch API (POST / PUT FormData)
+        </button>
+      </form>
+    </section>
+  </div>
+
+  <!-- DEMO SCENARIOS (SLIDE 10) + LIVE FETCH/NETWORK INSPECTOR -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+    <!-- Slide 10 Demo Scenarios -->
+    <section class="lg:col-span-5 bg-panel p-6 rounded-3xl border border-line space-y-4">
+      <div>
+        <span class="text-[11px] font-mono font-bold text-amber-300 uppercase">Slide 10 &bull; 6 Skenario Demo Integrasi</span>
+        <h3 class="text-lg font-black text-white">Uji End-to-End Frontend &harr; API</h3>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono">
+        <button onclick="runDemo('get')" class="p-3 rounded-xl bg-card hover:bg-line border border-sky-500/40 text-left cursor-pointer"><b class="text-sky-400 block">01. GET</b>Ambil data</button>
+        <button onclick="runDemo('create')" class="p-3 rounded-xl bg-card hover:bg-line border border-emerald-500/40 text-left cursor-pointer"><b class="text-emerald-400 block">02. CREATE</b>Tambah barang</button>
+        <button onclick="runDemo('update')" class="p-3 rounded-xl bg-card hover:bg-line border border-amber-500/40 text-left cursor-pointer"><b class="text-amber-300 block">03. UPDATE</b>Edit barang</button>
+        <button onclick="runDemo('delete')" class="p-3 rounded-xl bg-card hover:bg-line border border-rose-500/40 text-left cursor-pointer"><b class="text-rose-400 block">04. DELETE</b>Hapus barang</button>
+        <button onclick="runDemo('jwt')" class="p-3 rounded-xl bg-card hover:bg-line border border-purple-500/40 text-left cursor-pointer"><b class="text-purple-300 block">05. JWT</b>Tes tanpa token</button>
+        <button onclick="runDemo('cors')" class="p-3 rounded-xl bg-card hover:bg-line border border-orange-500/40 text-left cursor-pointer"><b class="text-orange-300 block">06. CORS</b>Tes blokir origin</button>
+      </div>
+
+      <button onclick="resetSimData()" class="w-full py-2 rounded-xl bg-ink hover:bg-line border border-line text-xs font-mono text-slate-300 cursor-pointer">
+        Reset Data Simulasi Awal
+      </button>
+    </section>
+
+    <!-- Live Fetch Inspector -->
+    <section class="lg:col-span-7 bg-panel p-6 rounded-3xl border border-line space-y-3">
+      <div class="flex items-center justify-between border-b border-line pb-2.5">
+        <h3 class="text-base font-black text-white font-mono">Live Fetch() &amp; Network Inspector</h3>
+        <span id="net-status" class="px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-card text-slate-400">---</span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
+        <div class="p-3 rounded-xl bg-ink border border-line space-y-1">
+          <span class="text-[10px] text-slate-400 uppercase block">Request Dikirim Frontend:</span>
+          <pre id="net-req" class="text-[11px] text-sky-300 overflow-x-auto max-h-44 whitespace-pre-wrap">// Klik tombol skenario atau GET /api/barangs</pre>
+        </div>
+        <div class="p-3 rounded-xl bg-ink border border-line space-y-1">
+          <span class="text-[10px] text-slate-400 uppercase block">JSON Response dari API:</span>
+          <pre id="net-res" class="text-[11px] text-emerald-300 overflow-x-auto max-h-44 whitespace-pre-wrap">// Menunggu request...</pre>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- TASK 02: CONSUMED DYNAMIC LIST -->
+  <section class="bg-panel p-6 rounded-3xl border border-line space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-4">
+      <div>
+        <span class="text-[11px] font-mono font-bold text-brand-light uppercase">Task 02 &bull; Consume Barang API (Bukan Hard-Code)</span>
+        <h3 class="text-xl font-black text-white">Daftar Inventaris StokKos dari API</h3>
+      </div>
+      <button onclick="fetchBarangs()" class="px-4 py-2 rounded-xl bg-brand hover:bg-brand-light text-ink text-xs font-extrabold cursor-pointer w-fit">
+        ↻ GET /api/barangs
+      </button>
+    </div>
+
+    <div id="api-barang-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"></div>
+  </section>
+
+  <!-- SLIDE 11: COMPLETION CHECKLIST (13 ITEMS) -->
+  <section class="bg-panel p-6 rounded-3xl border border-line space-y-3">
+    <div class="flex items-center justify-between">
+      <h3 class="text-base font-black text-white">Sprint 11 Completion Checklist (Slide 11)</h3>
+      <span id="w13-check-progress" class="text-xs font-mono font-bold text-brand-light">0 / 13</span>
+    </div>
+    <div id="w13-checks" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+      <label class="flex items-center gap-2 p-2.5 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> CORS dipahami &amp; dikonfigurasi</label>
+      <label class="flex items-center gap-2 p-2.5 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> Origin frontend dikenali</label>
+      <label class="flex items-center gap-2 p-2.5 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> Frontend dapat mengakses API</label>
+      <label class="flex items-center gap-2 p-2.5 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> GET API berhasil</label>
+      <label class="flex items-center gap-2 p-2.5 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> POST API berhasil</label>
+      <label class="flex items-center gap-2 p-2.5 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> UPDATE API berhasil</label>
+      <label class="flex items-center gap-2 p-2.5 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> DELETE API berhasil</label>
+      <label class="flex items-center gap-2 p-2.5 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> JSON response diproses</label>
+      <label class="flex items-center gap-2 p-2.5 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> Data tampil di frontend</label>
+      <label class="flex items-center gap-2 p-2.5 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> Login API berhasil</label>
+      <label class="flex items-center gap-2 p-2.5 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> Bearer token digunakan</label>
+      <label class="flex items-center gap-2 p-2.5 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> Protected API dapat diakses</label>
+      <label class="flex items-center gap-2 p-2.5 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> Commit dan Push selesai</label>
+    </div>
+  </section>
+
+</main>
+
+<footer class="border-t border-line bg-panel py-6 text-center text-xs text-slate-400">
+  StokKos.id &bull; Pertemuan 13: CORS &amp; Full-Stack API Integration &bull; Sprint 11
+</footer>
+
+<script>
+function svgImg(bg, emoji, title) {
+  const s = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="${bg}"/><text x="50%" y="45%" font-size="60" text-anchor="middle" dominant-baseline="middle">${emoji}</text><text x="50%" y="80%" font-family="sans-serif" font-weight="bold" font-size="18" fill="#fff" text-anchor="middle">${title}</text></svg>`;
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(s);
+}
+
+const SEED = [
+  { id: 1, nama: 'Indomie Goreng Spesial', kategori: 'Makanan', stok: 8, satuan: 'Bungkus', deskripsi: 'Stok makanan darurat lembur kuliah.', image: 'barangs/indomie.png', image_url: svgImg('#b45309', '🍜', 'Indomie Goreng') },
+  { id: 2, nama: 'Air Galon Mineral 19L', kategori: 'Makanan', stok: 1, satuan: 'Galon', deskripsi: 'Air minum harian kos, restok jika tersisa 1.', image: 'barangs/galon.png', image_url: svgImg('#0f766e', '💧', 'Air Galon 19L') },
+  { id: 3, nama: 'Sabun Mandi Cair 450ml', kategori: 'Mandi', stok: 2, satuan: 'Botol', deskripsi: 'Disimpan di rak kamar mandi.', image: 'barangs/sabun.png', image_url: svgImg('#0369a1', '🧼', 'Sabun Mandi') }
+];
+
+const KEY_DB = 'stokkos_w13_barangs';
+const KEY_JWT = 'stokkos_w13_jwt';
+
+let simBarangs = JSON.parse(localStorage.getItem(KEY_DB)) || structuredClone(SEED);
+let token = localStorage.getItem(KEY_JWT) || null;
+let corsServerAllowsOrigin = true;
+let stagedUpload = null;
+
+function saveSim() { localStorage.setItem(KEY_DB, JSON.stringify(simBarangs)); }
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function isLive() { return document.getElementById('run-mode').value === 'live'; }
+function apiBase() { return document.getElementById('live-api-url').value.replace(/\/+$/, ''); }
+
+function onModeChange() {
+  document.getElementById('live-url-box').classList.toggle('hidden', !isLive());
+  fetchBarangs();
+}
+
+function setCorsServer(allow) {
+  corsServerAllowsOrigin = allow;
+  document.getElementById('btn-cors-allow').className = allow
+    ? 'py-2 px-3 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-bold cursor-pointer'
+    : 'py-2 px-3 rounded-xl bg-card border border-line text-slate-300 font-bold cursor-pointer';
+  document.getElementById('btn-cors-deny').className = !allow
+    ? 'py-2 px-3 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold cursor-pointer'
+    : 'py-2 px-3 rounded-xl bg-card border border-line text-slate-300 font-bold cursor-pointer';
+  evaluateCors();
+}
+
+function evaluateCors() {
+  const f = document.getElementById('front-origin').value;
+  const a = document.getElementById('api-origin').value;
+  const sameOrigin = f === a;
+  const v = document.getElementById('cors-verdict');
+
+  if (sameOrigin) {
+    v.innerHTML = `<span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono font-bold">SAME-ORIGIN (${f})</span>
+      <p class="text-slate-300 mt-1">Protocol, host, dan port sama. Browser langsung mengizinkan request tanpa pemeriksaan CORS.</p>`;
+    return true;
+  }
+
+  if (corsServerAllowsOrigin) {
+    v.innerHTML = `<span class="inline-block px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono font-bold">CROSS-ORIGIN ALLOWED</span>
+      <p class="text-slate-300 mt-1">Frontend <code>${f}</code> &rarr; API <code>${a}</code> lintas origin (port berbeda), tetapi header server <code>Access-Control-Allow-Origin: ${f}</code> cocok sehingga JavaScript boleh membaca respons JSON.</p>`;
+    return true;
+  } else {
+    v.innerHTML = `<span class="inline-block px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-mono font-bold">CROSS-ORIGIN BLOCKED (CORS ERROR)</span>
+      <p class="text-rose-300 mt-1">Browser memblokir akses JavaScript karena header <code>Access-Control-Allow-Origin</code> tidak mengizinkan <code>${f}</code>.</p>`;
+    return false;
+  }
+}
+
+function updateAuthHeaderUI() {
+  const badge = document.getElementById('header-auth-badge');
+  const prev = document.getElementById('bearer-preview');
+  if (token) {
+    badge.className = 'px-2.5 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-mono font-bold';
+    badge.textContent = 'JWT Active';
+    prev.className = 'text-emerald-300 break-any';
+    prev.textContent = `Authorization: Bearer ${token}`;
+  } else {
+    badge.className = 'px-2.5 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-mono font-bold';
+    badge.textContent = 'Belum Login';
+    prev.className = 'text-rose-400 break-any';
+    prev.textContent = 'Authorization: (Belum ada token - akan ditolak 401)';
+  }
+}
+
+function logNetwork(reqText, status, resObj) {
+  document.getElementById('net-req').textContent = reqText;
+  document.getElementById('net-res').textContent = typeof resObj === 'string' ? resObj : JSON.stringify(resObj, null, 2);
+  const st = document.getElementById('net-status');
+  st.textContent = status;
+  const ok = String(status).startsWith('2');
+  st.className = ok
+    ? 'px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+    : 'px-2.5 py-0.5 rounded-full text-xs font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30';
+}
+
+function checkSimCors(reqSummary) {
+  const f = document.getElementById('front-origin').value;
+  const a = document.getElementById('api-origin').value;
+  if (f !== a && !corsServerAllowsOrigin) {
+    logNetwork(reqSummary, 'CORS Error', `Access to fetch at '${a}/api/barangs' from origin '${f}' has been blocked by CORS policy: No 'Access-Control-Allow-Origin' header is present on the requested resource.`);
+    return false;
+  }
+  return true;
+}
+
+async function doLogin(e) {
+  if (e) e.preventDefault();
+  const email = document.getElementById('auth-email').value.trim();
+  const password = document.getElementById('auth-pass').value;
+
+  const reqText = `fetch('${isLive() ? apiBase() : document.getElementById('api-origin').value + '/api'}/login', {\n  method: 'POST',\n  headers: { 'Content-Type': 'application/json' },\n  body: JSON.stringify({ email: '${email}', password: '***' })\n})`;
+
+  if (isLive()) {
+    try {
+      const r = await fetch(`${apiBase()}/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+      const json = await r.json();
+      logNetwork(reqText, `${r.status}`, json);
+      if (r.ok) {
+        token = json.access_token;
+        localStorage.setItem(KEY_JWT, token);
+        updateAuthHeaderUI();
+        fetchBarangs();
+      }
+    } catch (err) {
+      logNetwork(reqText, 'CORS / Net Error', err.message);
+    }
+    return;
+  }
+
+  if (!checkSimCors(reqText)) return;
+
+  if (email === 'user@example.com' && password === 'password') {
+    const h = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+    const p = btoa(JSON.stringify({ sub: 1, email, iat: Math.floor(Date.now()/1000) }));
+    token = `${h}.${p}.stokkos_sig_2026`;
+    localStorage.setItem(KEY_JWT, token);
+    updateAuthHeaderUI();
+    logNetwork(reqText, '200 OK', { access_token: token, token_type: 'bearer', user: { id: 1, email } });
+    fetchBarangs();
+  } else {
+    logNetwork(reqText, '401 Unauthorized', { message: 'Email atau password salah.' });
+  }
+}
+
+function doLogout() {
+  token = null;
+  localStorage.removeItem(KEY_JWT);
+  updateAuthHeaderUI();
+  renderCards([]);
+  document.getElementById('api-barang-grid').innerHTML =
+    `<div class="col-span-full p-6 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-center text-xs font-mono text-rose-300">
+       Token dihapus (Logout). Request ke /api/barangs sekarang menghasilkan 401 Unauthorized sampai Anda login kembali.
+     </div>`;
+}
+
+async function fetchBarangs() {
+  const base = isLive() ? apiBase() : `${document.getElementById('api-origin').value}/api`;
+  const reqText = `fetch('${base}/barangs', {\n  headers: {\n    'Accept': 'application/json',\n    'Authorization': 'Bearer ${token ? token.slice(0, 24) + '...' : '(kosong)'}'\n  }\n})`;
+
+  if (isLive()) {
+    try {
+      const r = await fetch(`${base}/barangs`, {
+        headers: { 'Accept': 'application/json', 'Authorization': `Bearer ${token || ''}` }
+      });
+      const json = await r.json();
+      logNetwork(reqText, `${r.status}`, json);
+      if (r.ok) renderCards(json.data || []);
+      else renderLocked(r.status, json.message);
+    } catch (err) {
+      logNetwork(reqText, 'CORS / Net Error', err.message);
+      renderLocked('CORS', err.message);
+    }
+    return;
+  }
+
+  if (!checkSimCors(reqText)) {
+    renderLocked('CORS Error', 'Request lintas origin diblokir oleh kebijakan CORS browser.');
+    return;
+  }
+
+  if (!token) {
+    logNetwork(reqText, '401 Unauthorized', { message: 'Unauthenticated.' });
+    renderLocked('401 Unauthorized', 'Token JWT belum tersedia. Silakan login terlebih dahulu.');
+    return;
+  }
+
+  logNetwork(reqText, '200 OK', { data: simBarangs.map(({ image_url, ...rest }) => rest) });
+  renderCards(simBarangs);
+}
+
+function renderLocked(code, msg) {
+  document.getElementById('api-barang-grid').innerHTML = `
+    <div class="col-span-full p-6 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-center space-y-2">
+      <p class="font-mono font-bold text-rose-300 text-sm">🔒 ${esc(code)}</p>
+      <p class="text-xs text-slate-300">${esc(msg)}</p>
+    </div>
+  `;
+}
+
+function renderCards(items) {
+  const grid = document.getElementById('api-barang-grid');
+  if (!items.length) {
+    grid.innerHTML = `<p class="col-span-full text-center text-xs text-slate-400 py-8">Belum ada data di database.</p>`;
+    return;
+  }
+  grid.innerHTML = items.map(b => `
+    <article class="bg-card rounded-2xl border border-line p-4 flex flex-col justify-between gap-3">
+      <div class="space-y-2.5">
+        ${b.image_url ? `<img src="${b.image_url}" alt="${esc(b.nama)}" class="w-full h-32 object-cover rounded-xl border border-line bg-ink">` : ''}
+        <div class="flex items-center justify-between text-xs">
+          <span class="px-2 py-0.5 rounded bg-ink text-slate-300 font-mono">${esc(b.kategori)}</span>
+          <span class="font-mono font-bold text-emerald-300">${b.stok} ${esc(b.satuan)}</span>
+        </div>
+        <h4 class="font-bold text-white text-sm">${esc(b.nama)}</h4>
+        <p class="text-xs text-slate-400">${esc(b.deskripsi || '')}</p>
+      </div>
+      <div class="flex gap-2 pt-2 border-t border-line/60">
+        <button onclick='startEdit(${JSON.stringify({ id: b.id, nama: b.nama, kategori: b.kategori, stok: b.stok, satuan: b.satuan, deskripsi: b.deskripsi })})' class="flex-1 py-1.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 text-xs font-bold cursor-pointer">Edit</button>
+        <button onclick="deleteBarang(${b.id})" class="flex-1 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/30 text-xs font-bold cursor-pointer">Hapus</button>
+      </div>
+    </article>
+  `).join('');
+}
+
+function stageCrudFile() {
+  const f = document.getElementById('c-image').files[0];
+  if (!f) { stagedUpload = null; return; }
+  const r = new FileReader();
+  r.onload = () => { stagedUpload = { name: f.name, size: f.size, type: f.type, dataUrl: r.result }; };
+  r.readAsDataURL(f);
+}
+
+async function submitCrud(e) {
+  if (e) e.preventDefault();
+  const id = document.getElementById('c-id').value;
+  const nama = document.getElementById('c-nama').value.trim();
+  const kategori = document.getElementById('c-kategori').value;
+  const stok = parseInt(document.getElementById('c-stok').value, 10);
+  const satuan = document.getElementById('c-satuan').value.trim() || 'Pcs';
+  const deskripsi = document.getElementById('c-deskripsi').value.trim();
+
+  const methodLabel = id ? 'PUT (via POST _method=PUT FormData)' : 'POST (FormData)';
+  const base = isLive() ? apiBase() : `${document.getElementById('api-origin').value}/api`;
+  const url = id ? `${base}/barangs/${id}` : `${base}/barangs`;
+  const reqText = `const fd = new FormData();\nfd.append('nama', '${nama}');\nfd.append('stok', '${stok}');\n${stagedUpload ? `fd.append('image', File('${stagedUpload.name}'));\n` : ''}${id ? `fd.append('_method', 'PUT');\n` : ''}fetch('${url}', {\n  method: 'POST', // ${methodLabel}\n  headers: { 'Authorization': 'Bearer ${token ? token.slice(0, 20) + '...' : ''}' },\n  body: fd\n})`;
+
+  if (isLive()) {
+    const fd = new FormData();
+    fd.append('nama', nama);
+    fd.append('kategori', kategori);
+    fd.append('stok', stok);
+    fd.append('satuan', satuan);
+    fd.append('deskripsi', deskripsi);
+    const file = document.getElementById('c-image').files[0];
+    if (file) fd.append('image', file);
+    if (id) fd.append('_method', 'PUT');
+
+    try {
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: { 'Accept': 'application/json', 'Authorization': `Bearer ${token || ''}` },
+        body: fd
+      });
+      const json = await r.json();
+      logNetwork(reqText, `${r.status}`, json);
+      if (r.ok) { resetCrudForm(); fetchBarangs(); }
+    } catch (err) {
+      logNetwork(reqText, 'CORS / Net Error', err.message);
+    }
+    return;
+  }
+
+  if (!checkSimCors(reqText)) return;
+  if (!token) { logNetwork(reqText, '401 Unauthorized', { message: 'Unauthenticated.' }); return; }
+
+  if (!nama || !deskripsi || isNaN(stok) || stok < 0) {
+    logNetwork(reqText, '422 Validation Error', { message: 'Nama, stok >= 0, dan deskripsi wajib diisi.' });
+    return;
+  }
+
+  if (id) {
+    const idx = simBarangs.findIndex(x => x.id === Number(id));
+    if (idx === -1) { logNetwork(reqText, '404 Not Found', { message: 'Barang tidak ditemukan.' }); return; }
+    simBarangs[idx] = {
+      ...simBarangs[idx], nama, kategori, stok, satuan, deskripsi,
+      image: stagedUpload ? `barangs/${stagedUpload.name}` : simBarangs[idx].image,
+      image_url: stagedUpload ? stagedUpload.dataUrl : simBarangs[idx].image_url
+    };
+    saveSim();
+    logNetwork(reqText, '200 OK', { message: 'Barang diperbarui', data: simBarangs[idx] });
+  } else {
+    const newId = simBarangs.length ? Math.max(...simBarangs.map(x => x.id)) + 1 : 1;
+    const item = {
+      id: newId, nama, kategori, stok, satuan, deskripsi,
+      image: stagedUpload ? `barangs/${stagedUpload.name}` : 'barangs/default.png',
+      image_url: stagedUpload ? stagedUpload.dataUrl : svgImg('#0f766e', '📦', nama)
+    };
+    simBarangs.unshift(item);
+    saveSim();
+    logNetwork(reqText, '201 Created', { message: 'Barang berhasil dibuat', data: item });
+  }
+
+  resetCrudForm();
+  renderCards(simBarangs);
+}
+
+function startEdit(b) {
+  document.getElementById('c-id').value = b.id;
+  document.getElementById('c-nama').value = b.nama;
+  document.getElementById('c-kategori').value = b.kategori;
+  document.getElementById('c-stok').value = b.stok;
+  document.getElementById('c-satuan').value = b.satuan;
+  document.getElementById('c-deskripsi').value = b.deskripsi;
+  document.getElementById('crud-heading').innerHTML = `Edit Barang #${b.id} (<code class="text-xs text-sky-300 font-normal">PUT via FormData</code>)`;
+  window.scrollTo({ top: 320, behavior: 'smooth' });
+}
+
+async function deleteBarang(id) {
+  const base = isLive() ? apiBase() : `${document.getElementById('api-origin').value}/api`;
+  const reqText = `fetch('${base}/barangs/${id}', {\n  method: 'DELETE',\n  headers: { 'Authorization': 'Bearer ${token ? token.slice(0, 20) + '...' : ''}' }\n})`;
+
+  if (isLive()) {
+    try {
+      const r = await fetch(`${base}/barangs/${id}`, {
+        method: 'DELETE',
+        headers: { 'Accept': 'application/json', 'Authorization': `Bearer ${token || ''}` }
+      });
+      const json = await r.json();
+      logNetwork(reqText, `${r.status}`, json);
+      if (r.ok) fetchBarangs();
+    } catch (err) {
+      logNetwork(reqText, 'CORS / Net Error', err.message);
+    }
+    return;
+  }
+
+  if (!checkSimCors(reqText)) return;
+  if (!token) { logNetwork(reqText, '401 Unauthorized', { message: 'Unauthenticated.' }); return; }
+
+  simBarangs = simBarangs.filter(x => x.id !== id);
+  saveSim();
+  logNetwork(reqText, '200 OK', { message: `Barang #${id} berhasil dihapus.` });
+  renderCards(simBarangs);
+}
+
+function resetCrudForm() {
+  document.getElementById('crud-form').reset();
+  document.getElementById('c-id').value = '';
+  stagedUpload = null;
+  document.getElementById('crud-heading').innerHTML = `Tambah Barang via <code class="text-xs text-amber-300 font-normal">FormData</code>`;
+}
+
+// Slide 10 Demo Buttons
+async function runDemo(type) {
+  if (type === 'get') {
+    setCorsServer(true);
+    if (!token) await doLogin();
+    await fetchBarangs();
+  } else if (type === 'create') {
+    setCorsServer(true);
+    if (!token) await doLogin();
+    document.getElementById('c-id').value = '';
+    document.getElementById('c-nama').value = 'Kopi Sachet Good Day';
+    document.getElementById('c-kategori').value = 'Makanan';
+    document.getElementById('c-stok').value = 10;
+    document.getElementById('c-satuan').value = 'Renceng';
+    document.getElementById('c-deskripsi').value = 'Stok baru dibuat dari Demo CREATE Frontend.';
+    await submitCrud();
+  } else if (type === 'update') {
+    setCorsServer(true);
+    if (!token) await doLogin();
+    if (!simBarangs.length) return;
+    const first = simBarangs[0];
+    startEdit({ ...first, nama: first.nama.replace(' (Updated)', '') + ' (Updated)', stok: first.stok + 2 });
+    await submitCrud();
+  } else if (type === 'delete') {
+    setCorsServer(true);
+    if (!token) await doLogin();
+    if (!simBarangs.length) return;
+    await deleteBarang(simBarangs[0].id);
+  } else if (type === 'jwt') {
+    setCorsServer(true);
+    doLogout();
+    await fetchBarangs();
+  } else if (type === 'cors') {
+    document.getElementById('front-origin').value = 'http://localhost:3000';
+    document.getElementById('api-origin').value = 'http://localhost:8000';
+    setCorsServer(false);
+    await fetchBarangs();
+  }
+}
+
+function resetSimData() {
+  simBarangs = structuredClone(SEED);
+  saveSim();
+  setCorsServer(true);
+  if (token) fetchBarangs();
+}
+
+const checks = [...document.querySelectorAll('#w13-checks input')];
+checks.forEach(c => c.addEventListener('change', () => {
+  const n = checks.filter(x => x.checked).length;
+  document.getElementById('w13-check-progress').textContent = `${n} / ${checks.length}`;
+}));
+
+setCorsServer(true);
+updateAuthHeaderUI();
+fetchBarangs();
+</script>
+</body>
+</html>

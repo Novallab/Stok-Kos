@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StokKos.id - Week 12: File Storage &amp; File Upload (Sprint 10)</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      colors: {
+        ink: '#09121a',
+        panel: '#0f1c28',
+        card: '#152534',
+        line: '#243a4f',
+        brand: { DEFAULT: '#14b8a6', light: '#5eead4', dark: '#0f766e' }
+      }
+    }
+  }
+};
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  body { font-family: 'Plus Jakarta Sans', sans-serif; }
+  .font-mono, pre, code { font-family: 'JetBrains Mono', monospace; }
+</style>
+</head>
+<body class="bg-ink text-slate-100 min-h-screen flex flex-col antialiased selection:bg-brand selection:text-ink">
+
+<!-- HEADER -->
+<header class="bg-panel/95 border-b border-line sticky top-0 z-40 backdrop-blur-md">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-brand/20 border border-brand/40 flex items-center justify-center text-lg">📁</div>
+      <div>
+        <h1 class="text-base sm:text-lg font-black tracking-tight text-white flex items-center gap-2">
+          StokKos<span class="text-brand-light">.id</span>
+          <span class="text-[10px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-full bg-brand/20 text-brand-light border border-brand/30">
+            Sprint 10 &bull; Week 12
+          </span>
+        </h1>
+        <p class="text-[11px] text-slate-400 hidden sm:block">File Storage, File Upload, Validation &amp; Symbolic Link</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2.5">
+      <button onclick="toggleStorageLink()" id="btn-symlink" class="px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-mono font-bold transition cursor-pointer" title="Simulasi php artisan storage:link">
+        🔗 storage:link (ON)
+      </button>
+      <button onclick="resetAllData()" class="px-3 py-1.5 rounded-xl bg-card hover:bg-line border border-line text-xs text-slate-300 font-semibold transition cursor-pointer">
+        Reset Data
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8 flex-grow w-full">
+
+  <!-- HERO & ALUR -->
+  <section class="bg-gradient-to-r from-panel via-card to-panel p-6 sm:p-8 rounded-3xl border border-line shadow-2xl space-y-4">
+    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <div class="space-y-2 max-w-3xl">
+        <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-brand/15 border border-brand/30 text-brand-light text-xs font-mono font-bold">
+          Pertemuan 12 &bull; Laravel File Storage &amp; Upload
+        </span>
+        <h2 class="text-2xl sm:text-3xl font-black text-white">
+          Upload &amp; Tampilkan Foto Barang Kos dari <span class="text-brand-light">Laravel Storage</span>
+        </h2>
+        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+          File fisik disimpan di <code class="text-amber-300">storage/app/public/barangs/</code> melalui <code class="text-brand-light">$request-&gt;file('image')-&gt;store('barangs', 'public')</code>, sedangkan database tabel <code class="text-amber-300">barangs</code> hanya menyimpan string path-nya (bukan binary gambar).
+        </p>
+      </div>
+      <div class="bg-ink/70 p-4 rounded-2xl border border-line text-xs font-mono space-y-1.5 shrink-0">
+        <div class="text-slate-400 font-bold uppercase text-[10px]">Aturan Validasi Aktif:</div>
+        <div class="text-emerald-300">'image' =&gt; 'required|image|max:2048'</div>
+        <div class="text-slate-400">Create: wajib gambar &le; 2048 KB (2 MB)</div>
+        <div class="text-slate-400">Update: <span class="text-sky-300">nullable|image|max:2048</span></div>
+      </div>
+    </div>
+
+    <!-- 5-Step Flow -->
+    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 text-xs font-mono">
+      <div class="p-3 rounded-xl bg-ink/70 border border-line"><span class="text-brand-light font-bold">01. User</span><p class="text-slate-400 text-[11px] mt-0.5">Pilih file gambar di form</p></div>
+      <div class="p-3 rounded-xl bg-ink/70 border border-line"><span class="text-brand-light font-bold">02. Multipart</span><p class="text-slate-400 text-[11px] mt-0.5">Kirim multipart/form-data</p></div>
+      <div class="p-3 rounded-xl bg-ink/70 border border-line"><span class="text-brand-light font-bold">03. Validate</span><p class="text-slate-400 text-[11px] mt-0.5">required|image|max:2048</p></div>
+      <div class="p-3 rounded-xl bg-ink/70 border border-line"><span class="text-brand-light font-bold">04. store()</span><p class="text-slate-400 text-[11px] mt-0.5">Simpan fisik ke public disk</p></div>
+      <div class="p-3 rounded-xl bg-ink/70 border border-line"><span class="text-brand-light font-bold">05. DB + View</span><p class="text-slate-400 text-[11px] mt-0.5">Simpan path &amp; tampilkan</p></div>
+    </div>
+  </section>
+
+  <!-- FORM UPLOAD + VALIDATION TESTER -->
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+    <!-- Task 02 & 03: Form Upload Multipart -->
+    <section class="lg:col-span-6 bg-panel p-6 rounded-3xl border border-line space-y-4">
+      <div class="flex items-center justify-between border-b border-line pb-3">
+        <div>
+          <span class="text-[11px] font-mono font-bold text-brand-light uppercase">Task 02 &amp; 03 &bull; enctype="multipart/form-data"</span>
+          <h3 id="form-heading" class="text-lg font-black text-white">Tambah Barang &amp; Upload Foto</h3>
+        </div>
+        <button type="button" onclick="resetForm()" class="text-xs px-3 py-1.5 rounded-xl bg-card hover:bg-line border border-line text-slate-300 cursor-pointer">
+          Reset Form
+        </button>
+      </div>
+
+      <form id="upload-form" onsubmit="handleSubmit(event)" class="space-y-3" novalidate>
+        <input type="hidden" id="f-id">
+
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">Nama Barang</label>
+          <input id="f-nama" type="text" placeholder="Contoh: Sabun Lifebuoy Cair 450ml" class="w-full px-3.5 py-2.5 rounded-xl bg-ink border border-line text-sm text-white focus:outline-none focus:border-brand">
+          <p id="err-nama" class="text-xs text-rose-400 mt-1 hidden"></p>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">Kategori</label>
+            <select id="f-kategori" class="w-full px-3 py-2.5 rounded-xl bg-ink border border-line text-sm text-white focus:outline-none focus:border-brand">
+              <option value="Makanan">Makanan</option>
+              <option value="Mandi">Mandi</option>
+              <option value="Kebersihan">Kebersihan</option>
+              <option value="P3K">P3K</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">Stok</label>
+            <input id="f-stok" type="number" min="0" value="3" class="w-full px-3 py-2.5 rounded-xl bg-ink border border-line text-sm text-white focus:outline-none focus:border-brand">
+            <p id="err-stok" class="text-xs text-rose-400 mt-1 hidden"></p>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-300 mb-1">Satuan</label>
+            <input id="f-satuan" type="text" value="Botol" class="w-full px-3 py-2.5 rounded-xl bg-ink border border-line text-sm text-white focus:outline-none focus:border-brand">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">Deskripsi</label>
+          <textarea id="f-deskripsi" rows="2" placeholder="Lokasi simpan atau catatan restok kos..." class="w-full px-3.5 py-2.5 rounded-xl bg-ink border border-line text-sm text-white focus:outline-none focus:border-brand"></textarea>
+          <p id="err-deskripsi" class="text-xs text-rose-400 mt-1 hidden"></p>
+        </div>
+
+        <!-- File Input -->
+        <div class="p-4 rounded-2xl bg-ink/80 border border-line space-y-3">
+          <div class="flex items-center justify-between">
+            <label class="text-xs font-bold text-slate-200 font-mono">Input File: name="image"</label>
+            <span id="file-rule-badge" class="text-[10px] font-mono px-2 py-0.5 rounded bg-brand/20 text-brand-light">required|image|max:2048</span>
+          </div>
+
+          <input id="f-image" type="file" accept="image/*,.pdf,.txt" onchange="previewSelectedFile()" class="w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-brand file:text-ink hover:file:bg-brand-light cursor-pointer">
+
+          <!-- Quick Demo Sample Image Buttons -->
+          <div class="flex flex-wrap items-center gap-2 text-[11px]">
+            <span class="text-slate-400">Atau pakai gambar sampel cepat:</span>
+            <button type="button" onclick="useSampleImage('indomie')" class="px-2.5 py-1 rounded-lg bg-card hover:bg-line border border-line text-amber-300 cursor-pointer">🍜 Sampel Mie</button>
+            <button type="button" onclick="useSampleImage('sabun')" class="px-2.5 py-1 rounded-lg bg-card hover:bg-line border border-line text-sky-300 cursor-pointer">🧼 Sampel Sabun</button>
+            <button type="button" onclick="useSampleImage('galon')" class="px-2.5 py-1 rounded-lg bg-card hover:bg-line border border-line text-emerald-300 cursor-pointer">💧 Sampel Galon</button>
+          </div>
+
+          <div id="upload-preview-box" class="hidden flex items-center gap-3 p-2.5 rounded-xl bg-panel border border-line">
+            <img id="upload-preview-img" src="" alt="Preview" class="w-14 h-14 object-cover rounded-lg border border-line">
+            <div class="text-xs font-mono">
+              <p id="upload-preview-name" class="text-white font-bold"></p>
+              <p id="upload-preview-meta" class="text-slate-400"></p>
+            </div>
+          </div>
+
+          <p id="err-image" class="text-xs text-rose-400 font-semibold hidden"></p>
+        </div>
+
+        <button type="submit" id="btn-submit" class="w-full py-3 px-4 rounded-xl bg-brand hover:bg-brand-light text-ink font-extrabold text-xs uppercase tracking-wider transition shadow-lg shadow-brand/20 cursor-pointer">
+          Upload &amp; Simpan ke Storage + Database
+        </button>
+      </form>
+
+      <div id="form-feedback" class="hidden p-3 rounded-xl text-xs font-mono"></div>
+    </section>
+
+    <!-- Task 03: Validation Simulator + Storage vs DB Inspector -->
+    <section class="lg:col-span-6 space-y-6">
+      
+      <!-- Validation Scenario Tester (Slide 7) -->
+      <div class="bg-panel p-6 rounded-3xl border border-line space-y-4">
+        <div class="flex items-center justify-between border-b border-line pb-3">
+          <div>
+            <span class="text-[11px] font-mono font-bold text-amber-300 uppercase">Task 03 &bull; File Validation Tester</span>
+            <h3 class="text-lg font-black text-white">Uji Aturan Validasi Laravel</h3>
+          </div>
+          <code class="text-xs text-brand-light">max:2048 KB</code>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-bold">
+          <button onclick="runValidationTest('valid')" class="p-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 cursor-pointer">Image &bull; 1.2 MB</button>
+          <button onclick="runValidationTest('none')" class="p-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 cursor-pointer">Tanpa File</button>
+          <button onclick="runValidationTest('pdf')" class="p-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 cursor-pointer">PDF &bull; 0.5 MB</button>
+          <button onclick="runValidationTest('large')" class="p-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 cursor-pointer">Image &bull; 3.0 MB</button>
+        </div>
+
+        <div id="val-test-out" class="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs space-y-1">
+          <div class="flex items-center gap-2 font-bold text-emerald-300">
+            <span>VALID (200)</span>
+            <span>&mdash;</span>
+            <span>Gambar 1.2 MB lolos validasi</span>
+          </div>
+          <p class="text-slate-300">File bertipe image dan ukurannya (1228 KB) di bawah batas 2048 KB, sehingga siap dipanggil <code>-&gt;store('barangs', 'public')</code>.</p>
+        </div>
+      </div>
+
+      <!-- Database vs File Storage Split View (Slide 4 & 5) -->
+      <div class="bg-panel p-6 rounded-3xl border border-line space-y-4">
+        <div class="flex items-center justify-between border-b border-line pb-3">
+          <div>
+            <span class="text-[11px] font-mono font-bold text-sky-400 uppercase">Slide 04 &amp; 05 &bull; Pemisahan Tanggung Jawab</span>
+            <h3 class="text-lg font-black text-white">Database (Metadata/Path) vs File Storage (Fisik)</h3>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-mono">
+          <div class="p-4 rounded-2xl bg-ink border border-line space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-sky-400">1. Tabel DB: barangs</span>
+              <span class="text-[10px] text-slate-500">String Path</span>
+            </div>
+            <div id="db-inspector-list" class="space-y-1.5 max-h-40 overflow-y-auto text-[11px]"></div>
+          </div>
+
+          <div class="p-4 rounded-2xl bg-ink border border-line space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-amber-300">2. storage/app/public/</span>
+              <span class="text-[10px] text-slate-500">File Fisik</span>
+            </div>
+            <div id="fs-inspector-list" class="space-y-1.5 max-h-40 overflow-y-auto text-[11px]"></div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </div>
+
+  <!-- TASK 04: DISPLAY UPLOADED IMAGES (CRUD LIST) -->
+  <section class="bg-panel p-6 rounded-3xl border border-line space-y-4">
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-4">
+      <div>
+        <span class="text-[11px] font-mono font-bold text-emerald-400 uppercase">Task 04 &bull; Display Uploaded File + CRUD</span>
+        <h3 class="text-xl font-black text-white">Daftar Inventaris Kos (Gambar dari <code class="text-brand-light">asset('storage/' . $barang-&gt;image)</code>)</h3>
+        <p id="symlink-hint" class="text-xs text-slate-400 mt-0.5">Symbolic link <code>public/storage</code> aktif: gambar dapat dimuat oleh browser.</p>
+      </div>
+      <span id="item-count-badge" class="px-3 py-1.5 rounded-full bg-brand/15 border border-brand/30 text-brand-light text-xs font-mono font-bold w-fit">
+        0 Barang
+      </span>
+    </div>
+
+    <div id="barang-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5"></div>
+  </section>
+
+  <!-- CHECKLIST SPRINT 10 (Slide 10) -->
+  <section class="bg-panel p-6 rounded-3xl border border-line space-y-3">
+    <div class="flex items-center justify-between">
+      <h3 class="text-base font-black text-white">Sprint 10 Completion Checklist (Slide 10)</h3>
+      <span id="check-progress" class="text-xs font-mono font-bold text-brand-light">0 / 8</span>
+    </div>
+    <div id="sprint-checks" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+      <label class="flex items-center gap-2.5 p-3 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> Migration kolom image tersedia</label>
+      <label class="flex items-center gap-2.5 p-3 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> Form menerima input file</label>
+      <label class="flex items-center gap-2.5 p-3 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> File divalidasi (image &le; 2048KB)</label>
+      <label class="flex items-center gap-2.5 p-3 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> File tersimpan di storage</label>
+      <label class="flex items-center gap-2.5 p-3 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> Path tersimpan di database</label>
+      <label class="flex items-center gap-2.5 p-3 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> Image tampil di halaman</label>
+      <label class="flex items-center gap-2.5 p-3 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> CRUD lama tetap berjalan</label>
+      <label class="flex items-center gap-2.5 p-3 rounded-xl bg-ink border border-line cursor-pointer"><input type="checkbox" class="accent-teal-400"> Commit dan push dilakukan</label>
+    </div>
+  </section>
+
+</main>
+
+<footer class="border-t border-line bg-panel py-6 text-center text-xs text-slate-400">
+  StokKos.id &bull; Pertemuan 12: File Storage &amp; File Upload (Laravel) &bull; Sprint 10
+</footer>
+
+<script>
+// Helper SVG sample image as Data URI (simulating stored JPG/PNG files)
+function makeSvgDataUrl(bg, emoji, label) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="220"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bg}"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs><rect width="320" height="220" fill="url(#g)"/><text x="50%" y="48%" font-size="68" text-anchor="middle" dominant-baseline="middle">${emoji}</text><text x="50%" y="80%" font-family="sans-serif" font-weight="bold" font-size="20" fill="#ffffff" text-anchor="middle">${label}</text></svg>`;
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+}
+
+const SAMPLE_PRESETS = {
+  indomie: { name: 'indomie_goreng.png', size: 185 * 1024, type: 'image/png', dataUrl: makeSvgDataUrl('#d97706', '🍜', 'Indomie Goreng') },
+  sabun:   { name: 'sabun_cair.png',     size: 240 * 1024, type: 'image/png', dataUrl: makeSvgDataUrl('#0284c7', '🧼', 'Sabun Mandi Cair') },
+  galon:   { name: 'galon_19l.png',      size: 310 * 1024, type: 'image/png', dataUrl: makeSvgDataUrl('#0d9488', '💧', 'Air Galon 19L') }
+};
+
+const SEED_BARANGS = [
+  { id: 1, nama: 'Indomie Goreng Spesial', kategori: 'Makanan', stok: 8, satuan: 'Bungkus', deskripsi: 'Stok makanan darurat lembur kuliah.', image: 'barangs/indomie_a1b2.png', fileData: SAMPLE_PRESETS.indomie.dataUrl, fileSize: 189440 },
+  { id: 2, nama: 'Air Galon Mineral 19L', kategori: 'Makanan', stok: 1, satuan: 'Galon', deskripsi: 'Air minum harian kos, restok jika tersisa 1.', image: 'barangs/galon_c3d4.png', fileData: SAMPLE_PRESETS.galon.dataUrl, fileSize: 317440 },
+  { id: 3, nama: 'Sabun Mandi Cair 450ml', kategori: 'Mandi', stok: 2, satuan: 'Botol', deskripsi: 'Disimpan di rak kamar mandi.', image: 'barangs/sabun_e5f6.png', fileData: SAMPLE_PRESETS.sabun.dataUrl, fileSize: 245760 }
+];
+
+const DB_KEY = 'stokkos_week12_db';
+let barangs = JSON.parse(localStorage.getItem(DB_KEY)) || structuredClone(SEED_BARANGS);
+let symlinkEnabled = true;
+let stagedFile = null; // { name, size, type, dataUrl }
+
+function saveDB() {
+  localStorage.setItem(DB_KEY, JSON.stringify(barangs));
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function randomHash() {
+  return Math.random().toString(36).slice(2, 8);
+}
+
+// File picker handler
+function previewSelectedFile() {
+  const input = document.getElementById('f-image');
+  const file = input.files[0];
+  if (!file) {
+    stagedFile = null;
+    document.getElementById('upload-preview-box').classList.add('hidden');
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    stagedFile = { name: file.name, size: file.size, type: file.type, dataUrl: reader.result };
+    showUploadPreview();
+  };
+  reader.readAsDataURL(file);
+}
+
+function useSampleImage(key) {
+  const p = SAMPLE_PRESETS[key];
+  stagedFile = { ...p };
+  document.getElementById('f-image').value = '';
+  showUploadPreview();
+}
+
+function showUploadPreview() {
+  if (!stagedFile) return;
+  const box = document.getElementById('upload-preview-box');
+  const img = document.getElementById('upload-preview-img');
+  const nameEl = document.getElementById('upload-preview-name');
+  const metaEl = document.getElementById('upload-preview-meta');
+
+  box.classList.remove('hidden');
+  img.src = stagedFile.type.startsWith('image/') ? stagedFile.dataUrl : makeSvgDataUrl('#be123c', '📄', 'Non-Image');
+  nameEl.textContent = stagedFile.name;
+  metaEl.textContent = `${(stagedFile.size / 1024).toFixed(1)} KB • ${stagedFile.type || 'unknown'}`;
+}
+
+function clearErrors() {
+  ['nama', 'stok', 'deskripsi', 'image'].forEach(k => {
+    const el = document.getElementById('err-' + k);
+    el.textContent = '';
+    el.classList.add('hidden');
+  });
+}
+
+function showFieldError(field, msg) {
+  const el = document.getElementById('err-' + field);
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+// Form Submit (Create / Update + Validation)
+function handleSubmit(e) {
+  e.preventDefault();
+  clearErrors();
+
+  const idVal = document.getElementById('f-id').value;
+  const isEdit = Boolean(idVal);
+  const nama = document.getElementById('f-nama').value.trim();
+  const kategori = document.getElementById('f-kategori').value;
+  const stok = parseInt(document.getElementById('f-stok').value, 10);
+  const satuan = document.getElementById('f-satuan').value.trim() || 'Pcs';
+  const deskripsi = document.getElementById('f-deskripsi').value.trim();
+  const feedback = document.getElementById('form-feedback');
+
+  let hasError = false;
+  if (!nama) { showFieldError('nama', 'Nama barang wajib diisi.'); hasError = true; }
+  if (isNaN(stok) || stok < 0) { showFieldError('stok', 'Stok minimal 0.'); hasError = true; }
+  if (!deskripsi) { showFieldError('deskripsi', 'Deskripsi wajib diisi.'); hasError = true; }
+
+  // Task 03: File Validation ('required|image|max:2048' on create, 'nullable|image|max:2048' on edit)
+  if (!isEdit && !stagedFile) {
+    showFieldError('image', 'Validation Error (required): Foto barang wajib diunggah.');
+    hasError = true;
+  } else if (stagedFile) {
+    if (!stagedFile.type.startsWith('image/')) {
+      showFieldError('image', 'Validation Error (image): File harus berupa gambar (JPG, PNG, WEBP).');
+      hasError = true;
+    } else if (stagedFile.size > 2048 * 1024) {
+      showFieldError('image', `Validation Error (max:2048): Ukuran ${(stagedFile.size / 1024).toFixed(0)} KB melebihi batas 2048 KB.`);
+      hasError = true;
+    }
+  }
+
+  if (hasError) {
+    feedback.className = 'p-3 rounded-xl text-xs font-mono bg-rose-500/15 border border-rose-500/40 text-rose-300 block';
+    feedback.textContent = '422 Validation Failed: Periksa pesan error di atas. File tidak disimpan ke storage.';
+    return;
+  }
+
+  if (isEdit) {
+    const idx = barangs.findIndex(b => b.id === Number(idVal));
+    if (idx !== -1) {
+      let newPath = barangs[idx].image;
+      let newFileData = barangs[idx].fileData;
+      let newSize = barangs[idx].fileSize;
+      if (stagedFile) {
+        const ext = stagedFile.name.split('.').pop() || 'png';
+        newPath = `barangs/${randomHash()}.${ext}`;
+        newFileData = stagedFile.dataUrl;
+        newSize = stagedFile.size;
+      }
+      barangs[idx] = { ...barangs[idx], nama, kategori, stok, satuan, deskripsi, image: newPath, fileData: newFileData, fileSize: newSize };
+      feedback.className = 'p-3 rounded-xl text-xs font-mono bg-sky-500/15 border border-sky-500/40 text-sky-300 block';
+      feedback.textContent = `200 OK: Barang #${idVal} diperbarui. Path di DB: ${newPath}`;
+    }
+  } else {
+    const nextId = barangs.length ? Math.max(...barangs.map(b => b.id)) + 1 : 1;
+    const ext = stagedFile.name.split('.').pop() || 'png';
+    const storedPath = `barangs/${randomHash()}.${ext}`;
+    barangs.unshift({
+      id: nextId,
+      nama,
+      kategori,
+      stok,
+      satuan,
+      deskripsi,
+      image: storedPath,
+      fileData: stagedFile.dataUrl,
+      fileSize: stagedFile.size
+    });
+    feedback.className = 'p-3 rounded-xl text-xs font-mono bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 block';
+    feedback.textContent = `201 Created: File disimpan ke storage/app/public/${storedPath} dan path disimpan ke DB.`;
+  }
+
+  saveDB();
+  resetForm(false);
+  renderAll();
+}
+
+function editItem(id) {
+  const b = barangs.find(x => x.id === id);
+  if (!b) return;
+  clearErrors();
+  document.getElementById('f-id').value = b.id;
+  document.getElementById('f-nama').value = b.nama;
+  document.getElementById('f-kategori').value = b.kategori;
+  document.getElementById('f-stok').value = b.stok;
+  document.getElementById('f-satuan').value = b.satuan;
+  document.getElementById('f-deskripsi').value = b.deskripsi;
+  document.getElementById('form-heading').textContent = `Edit Barang #${b.id}`;
+  document.getElementById('file-rule-badge').textContent = 'nullable|image|max:2048';
+  document.getElementById('btn-submit').textContent = 'Simpan Perubahan Barang';
+  stagedFile = null;
+  document.getElementById('f-image').value = '';
+  document.getElementById('upload-preview-box').classList.remove('hidden');
+  document.getElementById('upload-preview-img').src = b.fileData;
+  document.getElementById('upload-preview-name').textContent = 'Gambar saat ini: ' + b.image;
+  document.getElementById('upload-preview-meta').textContent = 'Kosongkan input file jika tidak ingin mengganti gambar';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function deleteItem(id) {
+  const b = barangs.find(x => x.id === id);
+  if (!b) return;
+  if (confirm(`Hapus "${b.nama}" beserta file fisiknya (${b.image}) dari storage?`)) {
+    barangs = barangs.filter(x => x.id !== id);
+    saveDB();
+    renderAll();
+  }
+}
+
+function resetForm(clearMsg = true) {
+  document.getElementById('upload-form').reset();
+  document.getElementById('f-id').value = '';
+  document.getElementById('form-heading').textContent = 'Tambah Barang & Upload Foto';
+  document.getElementById('file-rule-badge').textContent = 'required|image|max:2048';
+  document.getElementById('btn-submit').textContent = 'Upload & Simpan ke Storage + Database';
+  stagedFile = null;
+  document.getElementById('upload-preview-box').classList.add('hidden');
+  clearErrors();
+  if (clearMsg) document.getElementById('form-feedback').classList.add('hidden');
+}
+
+function toggleStorageLink() {
+  symlinkEnabled = !symlinkEnabled;
+  const btn = document.getElementById('btn-symlink');
+  const hint = document.getElementById('symlink-hint');
+  if (symlinkEnabled) {
+    btn.className = 'px-3 py-1.5 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-xs font-mono font-bold transition cursor-pointer';
+    btn.textContent = '🔗 storage:link (ON)';
+    hint.innerHTML = 'Symbolic link <code>public/storage</code> aktif: gambar dapat dimuat oleh browser.';
+  } else {
+    btn.className = 'px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-mono font-bold transition cursor-pointer';
+    btn.textContent = '⛓️‍💥 storage:link (OFF)';
+    hint.innerHTML = '<span class="text-rose-400 font-semibold">Simulasi php artisan storage:link belum dijalankan!</span> Record DB tetap ada, tapi URL <code>/storage/...</code> tidak dapat menampilkan gambar.';
+  }
+  renderAll();
+}
+
+function runValidationTest(mode) {
+  const out = document.getElementById('val-test-out');
+  const map = {
+    valid: { ok: true, code: 'VALID (200)', title: 'Gambar 1.2 MB lolos validasi', desc: "File bertipe image dan ukurannya (1228 KB) di bawah batas 2048 KB, sehingga siap dipanggil ->store('barangs', 'public')." },
+    none:  { ok: false, code: '422 DITOLAK', title: 'Gagal aturan: required', desc: 'Input file image kosong. Aturan required menolak request karena foto barang wajib disertakan.' },
+    pdf:   { ok: false, code: '422 DITOLAK', title: 'Gagal aturan: image', desc: 'File PDF (0.5 MB) bukan format gambar. Aturan image menolak file non-gambar.' },
+    large: { ok: false, code: '422 DITOLAK', title: 'Gagal aturan: max:2048', desc: 'Ukuran gambar 3.0 MB (3072 KB) melebihi batas maksimal 2048 KB, sehingga ditolak sebelum disimpan.' }
+  };
+  const d = map[mode];
+  out.className = d.ok
+    ? 'p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-xs space-y-1'
+    : 'p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-xs space-y-1';
+  out.innerHTML = `
+    <div class="flex items-center gap-2 font-bold ${d.ok ? 'text-emerald-300' : 'text-rose-300'}">
+      <span>${d.code}</span><span>&mdash;</span><span>${d.title}</span>
+    </div>
+    <p class="text-slate-300">${d.desc}</p>
+  `;
+}
+
+function renderAll() {
+  // 1. Render Gallery Grid (Task 04)
+  const grid = document.getElementById('barang-grid');
+  document.getElementById('item-count-badge').textContent = `${barangs.length} Barang`;
+
+  if (!barangs.length) {
+    grid.innerHTML = `<div class="col-span-full text-center py-10 text-slate-400 text-sm border border-dashed border-line rounded-2xl">Belum ada barang. Upload barang baru di form atas.</div>`;
+  } else {
+    grid.innerHTML = barangs.map(b => {
+      const imgHtml = symlinkEnabled && b.fileData
+        ? `<img src="${b.fileData}" alt="${esc(b.nama)}" class="w-full h-36 object-cover rounded-xl border border-line bg-ink">`
+        : `<div class="w-full h-36 rounded-xl border border-dashed border-rose-500/50 bg-rose-950/20 flex flex-col items-center justify-center text-center p-3">
+             <span class="text-xl mb-1">🖼️❌</span>
+             <span class="text-[11px] font-mono text-rose-300">404 /storage/${esc(b.image)}</span>
+             <span class="text-[10px] text-slate-400">Jalankan php artisan storage:link</span>
+           </div>`;
+
+      const statusBadge = b.stok === 0
+        ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">Habis</span>`
+        : b.stok <= 2
+          ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">${b.stok} ${esc(b.satuan)}</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">${b.stok} ${esc(b.satuan)}</span>`;
+
+      return `
+        <article class="bg-card rounded-2xl border border-line p-4 flex flex-col justify-between gap-3">
+          <div class="space-y-3">
+            ${imgHtml}
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-ink text-slate-300 border border-line">${esc(b.kategori)}</span>
+                ${statusBadge}
+              </div>
+              <h4 class="font-bold text-white text-sm leading-snug">${esc(b.nama)}</h4>
+              <p class="text-xs text-slate-400 mt-1 line-clamp-2">${esc(b.deskripsi)}</p>
+              <p class="text-[10px] font-mono text-brand-light mt-2 truncate" title="asset('storage/${esc(b.image)}')">Path DB: ${esc(b.image)}</p>
+            </div>
+          </div>
+          <div class="flex gap-2 pt-2 border-t border-line/60">
+            <button onclick="editItem(${b.id})" class="flex-1 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 text-xs font-bold cursor-pointer">Edit</button>
+            <button onclick="deleteItem(${b.id})" class="flex-1 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 text-xs font-bold cursor-pointer">Hapus</button>
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  // 2. Render DB Inspector & Storage Inspector
+  document.getElementById('db-inspector-list').innerHTML = barangs.map(b =>
+    `<div class="p-2 rounded-lg bg-panel border border-line/60 flex justify-between gap-2">
+       <span class="text-slate-300 truncate">#${b.id} ${esc(b.nama)}</span>
+       <span class="text-sky-400 shrink-0">${esc(b.image)}</span>
+     </div>`
+  ).join('') || '<p class="text-slate-500">Kosong</p>';
+
+  document.getElementById('fs-inspector-list').innerHTML = barangs.map(b =>
+    `<div class="p-2 rounded-lg bg-panel border border-line/60 flex justify-between gap-2">
+       <span class="text-amber-300 truncate">public/${esc(b.image)}</span>
+       <span class="text-slate-400 shrink-0">${((b.fileSize || 120000)/1024).toFixed(0)} KB</span>
+     </div>`
+  ).join('') || '<p class="text-slate-500">Kosong</p>';
+}
+
+function resetAllData() {
+  if (confirm('Reset seluruh data barang dan storage ke contoh awal?')) {
+    barangs = structuredClone(SEED_BARANGS);
+    symlinkEnabled = true;
+    saveDB();
+    resetForm();
+    renderAll();
+  }
+}
+
+// Checklist counter
+const checks = [...document.querySelectorAll('#sprint-checks input')];
+function updateCheckCount() {
+  const n = checks.filter(c => c.checked).length;
+  document.getElementById('check-progress').textContent = `${n} / ${checks.length}`;
+}
+checks.forEach(c => c.addEventListener('change', updateCheckCount));
+
+renderAll();
+</script>
+</body>
+</html>
